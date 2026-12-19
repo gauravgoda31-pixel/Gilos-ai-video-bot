@@ -99,11 +99,29 @@ def generate_script_and_keywords(topic, language):
     [KEYWORDS] keyword1, keyword2, keyword3, keyword4, keyword5
     """
     
-    response = client.chat.completions.create(
-        model="llama-3.1-8b-instant",
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.7
-    )
+    # Multiple models try karega - agar ek fail ho toh dusra
+models_to_try = [
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant", 
+    "mixtral-8x7b-32768",
+    "gemma2-9b-it"
+]
+
+response = None
+for model_name in models_to_try:
+    try:
+        response = client.chat.completions.create(
+            model=model_name,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.7
+        )
+        break  # Agar successful ho gaya toh loop se bahar
+    except Exception as e:
+        continue  # Agar fail ho toh next model try karo
+
+if response is None:
+    st.error("❌ Koi bhi model kaam nahi kar raha. Groq API key check karo.")
+    st.stop()
     
     text = response.choices[0].message.content
     script_match = re.search(r'\[SCRIPT START\](.*?)\[SCRIPT END\]', text, re.DOTALL)
@@ -277,13 +295,33 @@ with tab2:
             
         with st.chat_message("assistant"):
             client = get_groq_client()
-            response = client.chat.completions.create(
-                model="llama-3.1-8b-instant",
-                messages=[
-                    {"role": "system", "content": "You are Gilos, a helpful and smart AI assistant created by Ms. GK Gupta (also known as #GK.Goda). Keep your answers concise, friendly, and helpful."},
-                    *st.session_state.messages
-                ]
-            )
+            models_to_try = [
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+    "mixtral-8x7b-32768",
+    "gemma2-9b-it"
+]
+
+response = None
+for model_name in models_to_try:
+    try:
+        response = client.chat.completions.create(
+            model=model_name,
+            messages=[
+                {"role": "system", "content": "You are Gilos, a helpful and smart AI assistant created by Ms. GK Gupta (also known as #GK.Goda). Keep your answers concise, friendly, and helpful."},
+                *st.session_state.messages
+            ],
+            temperature=0.7
+        )
+        break
+    except Exception as e:
+        continue
+
+if response is None:
+    st.error("❌ Chat response nahi mil raha. Groq API key check karo.")
+    reply = "Sorry, main abhi respond nahi kar pa raha."
+else:
+    reply = response.choices[0].message.content
             reply = response.choices[0].message.content
             st.markdown(reply)
             st.session_state.messages.append({"role": "assistant", "content": reply})
