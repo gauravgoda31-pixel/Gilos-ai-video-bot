@@ -100,7 +100,7 @@ def generate_script_and_keywords(topic, language):
     """
     
     response = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
+        model="llama-3.1-8b-instant",
         messages=[{"role": "user", "content": prompt}],
         temperature=0.7
     )
@@ -278,7 +278,7 @@ with tab2:
         with st.chat_message("assistant"):
             client = get_groq_client()
             response = client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
+                model="llama-3.1-8b-instant",
                 messages=[
                     {"role": "system", "content": "You are Gilos, a helpful and smart AI assistant created by Ms. GK Gupta (also known as #GK.Goda). Keep your answers concise, friendly, and helpful."},
                     *st.session_state.messages
