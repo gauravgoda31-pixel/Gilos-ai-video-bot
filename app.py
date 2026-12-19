@@ -10,7 +10,7 @@ from groq import Groq
 # --- PAGE CONFIG ---
 st.set_page_config(page_title="Gilos AI - by GK.Goda", page_icon="🦚", layout="wide")
 
-# --- CUSTOM CSS (Black Theme, Peacock BG, Water Ripple) ---
+# --- CUSTOM CSS ---
 st.markdown("""
     <style>
     .stApp {
@@ -60,13 +60,20 @@ st.markdown("""
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-# --- SIDEBAR ---
+# --- SIDEBAR (API Keys from Streamlit Secrets) ---
 with st.sidebar:
     st.markdown("### 🦚 Gilos AI Settings")
     st.markdown("*Crafted by Ms. GK Gupta (#GK.Goda)*")
     st.divider()
-    groq_key = st.text_input("Groq API Key", type="password")
-    pixabay_key = st.text_input("Pixabay API Key", type="password")
+    
+    groq_key = st.secrets.get("GROQ_API_KEY", "")
+    pixabay_key = st.secrets.get("PIXABAY_API_KEY", "")
+    
+    if groq_key and pixabay_key:
+        st.success("✅ API Keys Securely Loaded!")
+    else:
+        st.warning("⚠️ Keys missing in Streamlit Secrets. Add them in Settings.")
+    
     st.divider()
     st.markdown("#### Bot Info")
     st.markdown("**Name:** Gilos")
@@ -77,9 +84,30 @@ with st.sidebar:
 
 def get_groq_client():
     if not groq_key:
-        st.error("Please enter Groq API Key in sidebar!")
+        st.error("Groq API Key missing! Streamlit Secrets mein add karo.")
         st.stop()
     return Groq(api_key=groq_key)
+
+def call_groq_with_fallback(client, messages, temperature=0.7):
+    models_to_try = [
+        "llama-3.3-70b-versatile",
+        "llama-3.1-8b-instant",
+        "mixtral-8x7b-32768",
+        "gemma2-9b-it"
+    ]
+    
+    for model_name in models_to_try:
+        try:
+            response = client.chat.completions.create(
+                model=model_name,
+                messages=messages,
+                temperature=temperature
+            )
+            return response
+        except Exception as e:
+            continue
+    
+    return None
 
 def generate_script_and_keywords(topic, language):
     client = get_groq_client()
@@ -99,29 +127,11 @@ def generate_script_and_keywords(topic, language):
     [KEYWORDS] keyword1, keyword2, keyword3, keyword4, keyword5
     """
     
-    # Multiple models try karega - agar ek fail ho toh dusra
-models_to_try = [
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant", 
-    "mixtral-8x7b-32768",
-    "gemma2-9b-it"
-]
-
-response = None
-for model_name in models_to_try:
-    try:
-        response = client.chat.completions.create(
-            model=model_name,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.7
-        )
-        break  # Agar successful ho gaya toh loop se bahar
-    except Exception as e:
-        continue  # Agar fail ho toh next model try karo
-
-if response is None:
-    st.error("❌ Koi bhi model kaam nahi kar raha. Groq API key check karo.")
-    st.stop()
+    response = call_groq_with_fallback(client, [{"role": "user", "content": prompt}])
+    
+    if response is None:
+        st.error("❌ Koi bhi Groq model kaam nahi kar raha. API key check karo.")
+        st.stop()
     
     text = response.choices[0].message.content
     script_match = re.search(r'\[SCRIPT START\](.*?)\[SCRIPT END\]', text, re.DOTALL)
@@ -133,7 +143,7 @@ if response is None:
     return script, keywords
 
 async def generate_voice(text, output_file):
-    voice = "hi-IN-SwaraNeural" 
+    voice = "hi-IN-SwaraNeural"
     communicate = edge_tts.Communicate(text, voice)
     submaker = edge_tts.SubMaker()
     
@@ -163,7 +173,7 @@ def parse_vtt(vtt_content):
 
 def download_videos_pixabay(keywords, api_key, num_clips=6):
     if not api_key:
-        st.error("Please enter Pixabay API Key in sidebar!")
+        st.error("Pixabay API Key missing! Streamlit Secrets mein add karo.")
         st.stop()
         
     video_files = []
@@ -175,7 +185,7 @@ def download_videos_pixabay(keywords, api_key, num_clips=6):
             if response.status_code == 200:
                 data = response.json()
                 if data['hits']:
-                    video_url = data['hits'][0]['videos']['small']['url'] 
+                    video_url = data['hits'][0]['videos']['small']['url']
                     vid_path = f"temp_vid_{keyword.replace(' ', '_')}.mp4"
                     vid_data = requests.get(video_url).content
                     with open(vid_path, 'wb') as f:
@@ -230,7 +240,8 @@ def compile_video(audio_path, video_paths, subtitles, output_path):
     final_video = final_video.set_audio(audio)
     final_video.write_videofile(output_path, fps=24, codec='libx264', audio_codec='aac', temp_audiofile='temp-audio.m4a', remove_temp=True, threads=2)
     
-    for clip in clips: clip.close()
+    for clip in clips:
+        clip.close()
     final_video.close()
     audio.close()
 
@@ -295,33 +306,18 @@ with tab2:
             
         with st.chat_message("assistant"):
             client = get_groq_client()
-            models_to_try = [
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant",
-    "mixtral-8x7b-32768",
-    "gemma2-9b-it"
-]
-
-response = None
-for model_name in models_to_try:
-    try:
-        response = client.chat.completions.create(
-            model=model_name,
-            messages=[
-                {"role": "system", "content": "You are Gilos, a helpful and smart AI assistant created by Ms. GK Gupta (also known as #GK.Goda). Keep your answers concise, friendly, and helpful."},
-                *st.session_state.messages
-            ],
-            temperature=0.7
-        )
-        break
-    except Exception as e:
-        continue
-
-if response is None:
-    st.error("❌ Chat response nahi mil raha. Groq API key check karo.")
-    reply = "Sorry, main abhi respond nahi kar pa raha."
-else:
-    reply = response.choices[0].message.content
-            reply = response.choices[0].message.content
+            response = call_groq_with_fallback(
+                client,
+                [
+                    {"role": "system", "content": "You are Gilos, a helpful and smart AI assistant created by Ms. GK Gupta (also known as #GK.Goda). Keep your answers concise, friendly, and helpful."},
+                    *st.session_state.messages
+                ]
+            )
+            
+            if response is None:
+                reply = "❌ Sorry, main abhi respond nahi kar pa raha. Groq API check karo."
+            else:
+                reply = response.choices[0].message.content
+                
             st.markdown(reply)
             st.session_state.messages.append({"role": "assistant", "content": reply})
