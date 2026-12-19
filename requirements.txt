@@ -1,3 +1,6 @@
-Streamlit
-Grow
-Requests
+streamlit
+groq
+edge-tts
+moviepy
+requests
+asyncio
